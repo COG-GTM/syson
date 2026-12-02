@@ -61,6 +61,7 @@ import org.eclipse.syson.sysml.VerificationCaseUsage;
 import org.eclipse.syson.sysml.ViewUsage;
 import org.eclipse.syson.sysml.ViewpointUsage;
 import org.eclipse.syson.sysml.helper.MembershipComputer;
+import org.eclipse.syson.sysml.util.LibraryNamespaceProvider;
 
 /**
  * <!-- begin-user-doc --> An implementation of the model object '<em><b>Usage</b></em>'. <!-- end-user-doc -->
@@ -266,14 +267,31 @@ public class UsageImpl extends FeatureImpl implements Usage {
      */
     @Override
     public boolean isMayTimeVary() {
-        boolean isMayTimeVary = false;
-        isMayTimeVary = this.getOwningType() != null;
-        isMayTimeVary = isMayTimeVary && this.getOwningType().specializesFromLibrary("Occurrences::Occurrence");
-        isMayTimeVary = isMayTimeVary && !this.isIsPortion();
-        isMayTimeVary = isMayTimeVary && !this.specializesFromLibrary("Links::SelfLink");
-        isMayTimeVary = isMayTimeVary && !this.specializesFromLibrary("Occurrences::HappensLink");
-        isMayTimeVary = isMayTimeVary && (this.isIsComposite() && !this.specializesFromLibrary("Actions::Action"));
-        return isMayTimeVary;
+        Type owningType = this.getOwningType();
+        return owningType != null
+                && !this.isIsPortion()
+                && this.isIsComposite()
+                && this.specializesFromStandardLibrary(owningType, "Occurrences::Occurrence")
+                && !this.specializesFromStandardLibrary(this, "Links::SelfLink")
+                && !this.specializesFromStandardLibrary(this, "Occurrences::HappensLink")
+                && !this.specializesFromStandardLibrary(this, "Actions::Action");
+    }
+
+    /**
+     * Looks the library type up through the resource set's {@link LibraryNamespaceProvider} instead of resolving its
+     * qualified name from the local scope, which recomputes the memberships of every enclosing namespace on each call.
+     * Falls back to {@link Type#specializesFromLibrary(String)} when no provider is available or the cached library
+     * type is not in this element's resource set (e.g. a stale provider left after the libraries were reloaded).
+     */
+    private boolean specializesFromStandardLibrary(Type type, String libraryTypeName) {
+        LibraryNamespaceProvider namespaceProvider = LibraryNamespaceProvider.getFrom(this);
+        if (namespaceProvider != null) {
+            Type libraryType = namespaceProvider.getNamespaceFromLibrary(libraryTypeName, Type.class);
+            if (libraryType != null && libraryType.eResource() != null && libraryType.eResource().getResourceSet() == this.eResource().getResourceSet()) {
+                return type.specializes(libraryType);
+            }
+        }
+        return type.specializesFromLibrary(libraryTypeName);
     }
 
     /**
