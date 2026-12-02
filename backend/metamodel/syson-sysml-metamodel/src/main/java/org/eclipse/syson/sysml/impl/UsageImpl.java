@@ -280,13 +280,14 @@ public class UsageImpl extends FeatureImpl implements Usage {
     /**
      * Looks the library type up through the resource set's {@link LibraryNamespaceProvider} instead of resolving its
      * qualified name from the local scope, which recomputes the memberships of every enclosing namespace on each call.
-     * Falls back to {@link Type#specializesFromLibrary(String)} when no provider or library type is available.
+     * Falls back to {@link Type#specializesFromLibrary(String)} when no provider is available or the cached library
+     * type is not in this element's resource set (e.g. a stale provider left after the libraries were reloaded).
      */
     private boolean specializesFromStandardLibrary(Type type, String libraryTypeName) {
         LibraryNamespaceProvider namespaceProvider = LibraryNamespaceProvider.getFrom(this);
         if (namespaceProvider != null) {
             Type libraryType = namespaceProvider.getNamespaceFromLibrary(libraryTypeName, Type.class);
-            if (libraryType != null) {
+            if (libraryType != null && libraryType.eResource() != null && libraryType.eResource().getResourceSet() == this.eResource().getResourceSet()) {
                 return type.specializes(libraryType);
             }
         }

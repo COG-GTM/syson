@@ -110,14 +110,27 @@ public class UsageMayTimeVaryTests {
     }
 
     @Test
-    @DisplayName("GIVEN usages in a ResourceSet with a registered LibraryNamespaceProvider, WHEN computing isMayTimeVary, THEN it matches the spec derivation using local name resolution")
+    @DisplayName("GIVEN usages in a ResourceSet with a registered LibraryNamespaceProvider, WHEN computing isMayTimeVary, THEN it uses the provider and matches the spec derivation using local name resolution")
     public void withRegisteredLibraryNamespaceProvider() {
-        LibraryNamespaceProvider provider = new LibraryNamespaceProvider(this.resourceSet);
+        CountingLibraryNamespaceProvider provider = new CountingLibraryNamespaceProvider(this.resourceSet);
         this.resourceSet.eAdapters().add(provider);
         for (Resource r : standardLibraries) {
             provider.addImmutableLibrariesNamespaces(r);
         }
         this.assertExpectedValues();
+        assertThat(provider.lookups).isPositive();
+    }
+
+    @Test
+    @DisplayName("GIVEN a stale LibraryNamespaceProvider caching library types from another ResourceSet, WHEN computing isMayTimeVary, THEN it falls back to local name resolution")
+    public void withStaleLibraryNamespaceProvider() {
+        LibraryNamespaceProvider staleProvider = new LibraryNamespaceProvider(this.resourceSet);
+        for (Resource r : new SysONDefaultLibrariesConfiguration(new SysONLoadDefaultLibrariesOnApplicationStartConfiguration()).getLibrariesResourceSet().getResources()) {
+            staleProvider.addImmutableLibrariesNamespaces(r);
+        }
+        this.resourceSet.eAdapters().add(staleProvider);
+        assertThat(staleProvider.getNamespaceFromLibrary("Occurrences::Occurrence").eResource().getResourceSet()).isNotSameAs(this.resourceSet);
+        this.assertMatchesLocalResolution();
     }
 
     @Test
@@ -134,6 +147,10 @@ public class UsageMayTimeVaryTests {
         assertThat(this.compositeAction.isMayTimeVary()).isFalse();
         assertThat(this.attribute.isMayTimeVary()).isFalse();
         assertThat(this.partInPackage.isMayTimeVary()).isFalse();
+        this.assertMatchesLocalResolution();
+    }
+
+    private void assertMatchesLocalResolution() {
         for (Usage usage : List.of(this.compositePart, this.referentialPart, this.portionPart, this.compositeAction, this.attribute, this.partInPackage)) {
             assertThat(usage.isMayTimeVary()).as(usage.getName()).isEqualTo(this.localResolutionMayTimeVary(usage));
         }
@@ -147,5 +164,23 @@ public class UsageMayTimeVaryTests {
         isMayTimeVary = isMayTimeVary && !usage.specializesFromLibrary("Occurrences::HappensLink");
         isMayTimeVary = isMayTimeVary && usage.isIsComposite() && !usage.specializesFromLibrary("Actions::Action");
         return isMayTimeVary;
+    }
+
+    /**
+     * Counts the library lookups to check that {@link Usage#isMayTimeVary()} goes through the provider.
+     */
+    private static final class CountingLibraryNamespaceProvider extends LibraryNamespaceProvider {
+
+        private int lookups;
+
+        CountingLibraryNamespaceProvider(ResourceSet resourceSet) {
+            super(resourceSet);
+        }
+
+        @Override
+        public Namespace getNamespaceFromLibrary(String qualifiedName) {
+            this.lookups++;
+            return super.getNamespaceFromLibrary(qualifiedName);
+        }
     }
 }
